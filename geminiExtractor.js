@@ -2,10 +2,12 @@ const { GoogleGenAI } = require('@google/genai');
 
 /**
  * Extracts structured data from image buffers using Google Gemini API.
+ * Supports School Score Lists AND any Generic Table (invoices, attendance, inventory, etc.).
  * @param {Array<{buffer: Buffer, mimeType: string}>} images
  * @param {string} apiKey
+ * @param {'auto' | 'generic' | 'score_list'} mode
  */
-async function extractTableFromImages(images, apiKey) {
+async function extractTableFromImages(images, apiKey, mode = 'auto') {
   if (!apiKey) {
     throw new Error('API_KEY_REQUIRED: Please provide your Gemini API Key in the settings or .env file.');
   }
@@ -13,50 +15,70 @@ async function extractTableFromImages(images, apiKey) {
   const ai = new GoogleGenAI({ apiKey });
 
   const prompt = `
-You are an expert AI document analyzer and OCR specialist specializing in recognizing both Khmer Unicode script, English text, and handwritten numbers in tables/spreadsheets.
+You are an expert AI document analyzer and OCR specialist specializing in recognizing Khmer Unicode script, English text, and handwritten numbers in tables, spreadsheets, forms, and documents.
 
-Analyze the uploaded image(s). They represent a score sheet / grade book or a data table (e.g., from Western International School / Registrar's Office SSK: "តារាងសម្រង់ពិន្ទុ / Score List").
-If there are multiple pages (e.g. Page 1 rows 1-18, Page 2 rows 19-22+), merge and sequence all the rows in order.
+Analyze the uploaded image(s).
+Processing mode requested: "${mode}".
 
-Please extract the data accurately and return a single valid JSON object strictly matching this JSON schema:
-{
-  "isScoreList": true,
-  "schoolNameKh": "សាលាអន្តរជាតិ វេស្ទើន",
-  "officeName": "Registrar's Office SSK",
-  "title": "តារាងសម្រង់ពិន្ទុ / Score List",
-  "teacherName": "Teacher's name if present",
-  "subject": "Subject if present (e.g., Math)",
-  "grade": "Grade if present (e.g., 1A)",
-  "quarter": "Quarter if present (e.g., Quarter 1)",
-  "date": "Date if present (e.g., 21-Sep-26)",
-  "notesKh1": "Footer note Khmer line 1",
-  "notesKh2": "Footer note Khmer line 2",
-  "notesEn1": "Footer note English line 1",
-  "notesEn2": "Footer note English line 2",
-  "rows": [
-    {
-      "no": 1,
-      "name_en": "STUDENT ENGLISH NAME",
-      "name_kh": "ឈ្មោះសិស្សជាភាសាខ្មែរ",
-      "sex": "M or F",
-      "group": "III",
-      "conduct": "",
-      "cp": "",
-      "hw": [100, 100, 100, 100, "", ""],
-      "qz": [100, 91, 95, "", "", ""],
-      "mt": [95, 94, ""]
-    }
-  ]
-}
+TASK:
+Identify whether the document is:
+1) A school score list / grade sheet (like "តារាងសម្រង់ពិន្ទុ / Score List" with Homework, Quizzes, Monthly Test, etc.).
+OR
+2) ANY other type of table or list (e.g. attendance list, payroll/salary table, invoice, receipts, inventory, timetable, custom report, or any other table with columns and rows).
 
-CRITICAL RULES:
-1. Pay maximum attention to Khmer spelling with correct sub-consonants and vowel diacritics (e.g., ឈាងច័ន្ទ រ័ត្នមុនី, ហេង ម៉ាណានីកា, ហ៊ូ តិបុញ្ញាលោកា, ណារ៉ុង ខេមរៈ, នីរ៉ាបែល វីរិយា, អ៊ូច រ៉ូហ្សាណា, ពៅ អាមីដា, ផល ដេនវិជ័យ, ផាត់ ភក្ត្រា, សំស៊ឹម សុភក្តិណី, សុវណ្ណ សិរីភានុមា, ស៊ុន ផេងអាន, សួន សិទ្ធិកា, តាំង មុយលី, តែ សំណាងមុនិសត្យា, ទី អ៊ីស៊ីង, វណ្ណៈ សូហ្វីយ៉ាដា).
-2. Transcribe handwritten score numbers precisely. Common values are 100, 95, 90, 80, 50, 0, etc. If a cell is blank/empty, represent it as "".
-3. "hw" must be an array of exactly 6 items (Homework 1 to 6).
-4. "qz" must be an array of exactly 6 items (Quizzes 1 to 6).
-5. "mt" must be an array of exactly 3 items (Monthly Test 1 to 3).
-6. If the uploaded image is NOT a Score List, but a generic table: set "isScoreList": false, and provide "genericTable": { "headers": ["Col1", "Col2", ...], "rows": [ ["val1", "val2", ...], ... ] }.
-7. Output ONLY the raw JSON without markdown code fences or backticks.
+OUTPUT RULES:
+- If the document is a generic/other table OR mode === "generic":
+  Set "isScoreList": false
+  Return JSON matching this schema:
+  {
+    "isScoreList": false,
+    "title": "Title or Header of the table if available, else empty string",
+    "headers": ["Col 1 Header", "Col 2 Header", "Col 3 Header", ...],
+    "rows": [
+      ["Row 1 Col 1", "Row 1 Col 2", "Row 1 Col 3", ...],
+      ["Row 2 Col 1", "Row 2 Col 2", "Row 2 Col 3", ...]
+    ],
+    "notes": "Any footer notes, summary, or date if present"
+  }
+
+- If the document is a school score list (e.g. from Western International School or similar) AND mode !== "generic":
+  Set "isScoreList": true
+  Return JSON matching this schema:
+  {
+    "isScoreList": true,
+    "schoolNameKh": "សាលាអន្តរជាតិ វេស្ទើន",
+    "officeName": "Registrar's Office SSK",
+    "title": "តារាងសម្រង់ពិន្ទុ / Score List",
+    "teacherName": "Teacher name if found",
+    "subject": "Subject if found",
+    "grade": "Grade if found",
+    "quarter": "Quarter if found",
+    "date": "Date if found",
+    "notesKh1": "Footer note Khmer line 1",
+    "notesKh2": "Footer note Khmer line 2",
+    "notesEn1": "Footer note English line 1",
+    "notesEn2": "Footer note English line 2",
+    "rows": [
+      {
+        "no": 1,
+        "name_en": "STUDENT ENGLISH NAME",
+        "name_kh": "ឈ្មោះសិស្សជាភាសាខ្មែរ",
+        "sex": "M or F",
+        "group": "III",
+        "conduct": "",
+        "cp": "",
+        "hw": [100, 100, 100, 100, "", ""],
+        "qz": [100, 91, 95, "", "", ""],
+        "mt": [95, 94, ""]
+      }
+    ]
+  }
+
+CRITICAL OCR ACCURACY RULES:
+1. Pay maximum attention to Khmer spelling, sub-consonants (ជើងអក្សរ), independent vowels, and vowel diacritics.
+2. Transcribe numbers, prices, and handwritten scores with 100% precision. If a cell is blank or empty, use "".
+3. If there are multiple page images, merge all table rows in sequential order.
+4. Output strictly valid JSON without markdown code fences or backticks.
 `;
 
   const contents = [];

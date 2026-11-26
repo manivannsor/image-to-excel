@@ -104,7 +104,8 @@ app.post('/api/extract', upload.array('images', 10), async (req, res) => {
       mimeType: file.mimetype
     }));
 
-    const result = await extractTableFromImages(imagePayloads, apiKey);
+    const mode = req.body.mode || 'auto';
+    const result = await extractTableFromImages(imagePayloads, apiKey, mode);
     res.json({ success: true, data: result });
   } catch (error) {
     console.error('Extraction error:', error);
@@ -124,15 +125,17 @@ app.post('/api/export', async (req, res) => {
     }
 
     let workbook;
-    if (data.isScoreList !== false && data.rows && (data.rows.length === 0 || data.rows[0].hw !== undefined || data.rows[0].name_en !== undefined)) {
-      workbook = await generateScoreListWorkbook(data);
+    if (data.isScoreList === false || (data.headers && Array.isArray(data.headers))) {
+      workbook = await generateGenericTableWorkbook(data);
     } else if (data.genericTable) {
       workbook = await generateGenericTableWorkbook(data.genericTable);
-    } else {
+    } else if (data.isScoreList !== false && data.rows && (data.rows.length === 0 || data.rows[0].hw !== undefined || data.rows[0].name_en !== undefined)) {
       workbook = await generateScoreListWorkbook(data);
+    } else {
+      workbook = await generateGenericTableWorkbook(data);
     }
 
-    const safeFilename = (filename || 'Score_List')
+    const safeFilename = (filename || (data.title || 'Table_Export'))
       .replace(/[^a-zA-Z0-9_\-\u1780-\u17FF]/g, '_') + '.xlsx';
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -325,15 +325,16 @@ async function generateScoreListWorkbook(data) {
 }
 
 /**
- * Builds a generic Excel table for arbitrary extracted tables.
+ * Builds a generic Excel table for arbitrary extracted tables (Any format, invoices, attendance, etc.).
  */
 async function generateGenericTableWorkbook(tableData) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'ImageToExcel - AI Converter';
   workbook.created = new Date();
 
-  const sheet = workbook.addWorksheet('Sheet1', {
-    views: [{ showGridLines: true }]
+  const sheet = workbook.addWorksheet(tableData.sheetName || 'Table Data', {
+    views: [{ showGridLines: true }],
+    pageSetup: { fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
   });
 
   const khmerFontFamily = 'Khmer OS Siemreap';
@@ -352,9 +353,22 @@ async function generateGenericTableWorkbook(tableData) {
 
   const headers = tableData.headers || [];
   const rows = tableData.rows || [];
+  let currentRow = 1;
+
+  // Title if present
+  if (tableData.title) {
+    const colCount = Math.max(headers.length, 1);
+    sheet.mergeCells(currentRow, 1, currentRow, colCount);
+    const titleCell = sheet.getCell(currentRow, 1);
+    titleCell.value = tableData.title;
+    titleCell.font = { name: khmerFontFamily, size: 12, bold: true, color: { argb: 'FF1E3A8A' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    sheet.getRow(currentRow).height = 28;
+    currentRow += 2; // Add an empty spacer row
+  }
 
   // Set headers
-  const headerRow = sheet.getRow(1);
+  const headerRow = sheet.getRow(currentRow);
   headerRow.height = 24;
   headers.forEach((h, colIdx) => {
     const cell = headerRow.getCell(colIdx + 1);
@@ -362,16 +376,18 @@ async function generateGenericTableWorkbook(tableData) {
     cell.font = { name: khmerFontFamily, size: 10, bold: true };
     cell.fill = headerFill;
     cell.border = thinBorder;
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
   });
+  currentRow++;
 
   // Set rows
-  rows.forEach((rowVals, rIdx) => {
-    const row = sheet.getRow(rIdx + 2);
+  rows.forEach((rowVals) => {
+    const row = sheet.getRow(currentRow);
     row.height = 22;
-    rowVals.forEach((val, cIdx) => {
-      const cell = row.getCell(cIdx + 1);
-      const isNum = val !== '' && !isNaN(val);
+    headers.forEach((_, colIdx) => {
+      const cell = row.getCell(colIdx + 1);
+      const val = rowVals[colIdx] !== undefined ? rowVals[colIdx] : '';
+      const isNum = val !== '' && val !== null && !isNaN(val) && typeof val !== 'boolean';
       cell.value = isNum ? Number(val) : val;
       cell.font = { name: khmerFontFamily, size: 10 };
       cell.border = thinBorder;
@@ -380,16 +396,29 @@ async function generateGenericTableWorkbook(tableData) {
         horizontal: isNum ? 'center' : 'left'
       };
     });
+    currentRow++;
   });
+
+  // Footer notes if any
+  if (tableData.notes) {
+    currentRow++;
+    const colCount = Math.max(headers.length, 1);
+    sheet.mergeCells(currentRow, 1, currentRow, colCount);
+    const noteCell = sheet.getCell(currentRow, 1);
+    noteCell.value = tableData.notes;
+    noteCell.font = { name: khmerFontFamily, size: 9, italic: true };
+    noteCell.alignment = { vertical: 'middle', horizontal: 'left' };
+  }
 
   // Adjust column widths automatically
   for (let c = 1; c <= headers.length; c++) {
     let maxLen = (headers[c - 1] || '').toString().length;
     rows.forEach(r => {
-      const len = (r[c - 1] || '').toString().length;
+      const cellVal = r[c - 1] !== undefined ? r[c - 1] : '';
+      const len = cellVal.toString().length;
       if (len > maxLen) maxLen = len;
     });
-    sheet.getColumn(c).width = Math.max(10, Math.min(maxLen + 4, 40));
+    sheet.getColumn(c).width = Math.max(10, Math.min(maxLen + 4, 45));
   }
 
   return workbook;

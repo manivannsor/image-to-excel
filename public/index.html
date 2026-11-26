@@ -101,8 +101,17 @@
             <h3 class="text-sm font-bold text-slate-800">ស្កេន និងបម្លែងដោយស្វ័យប្រវត្តិ</h3>
             <p class="text-xs text-slate-500 mt-1">ប្រព័ន្ធប្រើប្រាស់ AI Gemini Vision ដ៏ទំនើប អាចអានអក្សរខ្មែរ អក្សរអង់គ្លេស និងលេខពិន្ទុសរសេរដៃបាន 100% ត្រឹមត្រូវ និងរក្សាទម្រង់ដើម។</p>
           </div>
-          
-          <div class="space-y-2">
+
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ជ្រើសរើសទម្រង់តារាង (Table Type)</label>
+              <select id="selectMode" class="w-full text-xs font-medium px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden">
+                <option value="auto">🔍 ស្វ័យប្រវត្តិ (Auto-Detect: គ្រប់ទម្រង់តារាង)</option>
+                <option value="generic">📊 តារាងទូទៅគ្រប់ប្រភេទ (Any Table / Invoices / Lists)</option>
+                <option value="score_list">📝 តារាងពិន្ទុសិស្ស (School Score List)</option>
+              </select>
+            </div>
+
             <button id="btnProcessAI" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md shadow-emerald-200 transition flex items-center justify-center space-x-2">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
@@ -134,6 +143,13 @@
             <button id="tabTableOnly" class="px-3 py-1 font-semibold rounded-md bg-emerald-50 text-emerald-700 shadow-xs">តារាងទិន្នន័យ (Table)</button>
             <button id="tabSplitView" class="px-3 py-1 font-semibold rounded-md text-slate-600 hover:text-slate-900">ផ្ទឹមជាមួយរូបភាព (Split View)</button>
           </div>
+
+          <button id="btnAddCol" class="hidden inline-flex items-center px-3 py-1.5 border border-slate-200 text-xs font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 shadow-sm transition">
+            <svg class="w-3.5 h-3.5 mr-1 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+            </svg>
+            បន្ថែមជួរឈរ (Add Column)
+          </button>
 
           <button id="btnAddRow" class="inline-flex items-center px-3 py-1.5 border border-slate-200 text-xs font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 shadow-sm transition">
             <svg class="w-3.5 h-3.5 mr-1 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -168,8 +184,8 @@
         <!-- RIGHT: Spreadsheet Table Grid & Header Info -->
         <div id="tableContainerPane" class="flex-1 flex flex-col overflow-auto p-4 sm:p-6 bg-white">
           
-          <!-- Document Header Info Card -->
-          <div class="mb-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+          <!-- Score List Metadata Card -->
+          <div id="scoreListMetaCard" class="mb-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
             <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
               <div>
                 <label class="block text-slate-400 font-semibold mb-1">ស្ថាប័ន / សាលា</label>
@@ -201,47 +217,25 @@
             </div>
           </div>
 
+          <!-- Generic Table Metadata Card (Shown when not score list) -->
+          <div id="genericMetaCard" class="hidden mb-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label class="block text-slate-400 font-semibold mb-1">ចំណងជើងតារាង / ឯកសារ (Table Title)</label>
+                <input type="text" id="metaGenericTitle" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-slate-800 bg-white font-medium" placeholder="ឧទាហរណ៍៖ បញ្ជីទំនិញ ឬ តារាងវត្តមាន...">
+              </div>
+              <div>
+                <label class="block text-slate-400 font-semibold mb-1">កំណត់សម្គាល់ខាងក្រោម (Notes / Footer)</label>
+                <input type="text" id="metaGenericNotes" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-slate-800 bg-white font-medium" placeholder="កំណត់សម្គាល់បន្ថែមប្រសិនបើមាន...">
+              </div>
+            </div>
+          </div>
+
           <!-- Spreadsheet Table -->
           <div class="overflow-x-auto border border-slate-300 rounded-lg shadow-xs">
             <table id="dataTable" class="w-full text-xs text-left border-collapse">
-              <thead>
-                <!-- Top Header Row -->
-                <tr class="bg-slate-200 text-slate-800 font-bold border-b border-slate-300 text-center divide-x divide-slate-300">
-                  <th rowspan="2" class="p-2 w-10">N°</th>
-                  <th rowspan="2" class="p-2 min-w-[170px] text-left">Name</th>
-                  <th rowspan="2" class="p-2 min-w-[160px] text-left">ឈ្មោះ</th>
-                  <th class="p-1 w-12">Sex</th>
-                  <th class="p-1 w-14">Group</th>
-                  <th rowspan="2" class="p-1 w-14">Conduct</th>
-                  <th rowspan="2" class="p-1 w-12">C.P.</th>
-                  <th colspan="6" class="p-1.5 bg-slate-300">កិច្ចការផ្ទះ / Homework</th>
-                  <th colspan="6" class="p-1.5 bg-slate-200">តេស្តខ្លី / Quizzes</th>
-                  <th colspan="3" class="p-1.5 bg-slate-300">Monthly Test<br>តេស្តប្រចាំខែ</th>
-                  <th rowspan="2" class="p-1 w-10">លុប</th>
-                </tr>
-                <!-- Sub Header Row -->
-                <tr class="bg-slate-200 text-slate-700 font-semibold border-b border-slate-300 text-center divide-x divide-slate-300">
-                  <th class="p-1 text-[11px]">ភេទ</th>
-                  <th class="p-1 text-[11px]">ក្រុម</th>
-                  <!-- Homework 1-6 -->
-                  <th class="p-1 w-9 bg-slate-300/80">1</th>
-                  <th class="p-1 w-9 bg-slate-300/80">2</th>
-                  <th class="p-1 w-9 bg-slate-300/80">3</th>
-                  <th class="p-1 w-9 bg-slate-300/80">4</th>
-                  <th class="p-1 w-9 bg-slate-300/80">5</th>
-                  <th class="p-1 w-9 bg-slate-300/80">6</th>
-                  <!-- Quizzes 1-6 -->
-                  <th class="p-1 w-9">1</th>
-                  <th class="p-1 w-9">2</th>
-                  <th class="p-1 w-9">3</th>
-                  <th class="p-1 w-9">4</th>
-                  <th class="p-1 w-9">5</th>
-                  <th class="p-1 w-9">6</th>
-                  <!-- Monthly Test 1-3 -->
-                  <th class="p-1 w-11 bg-slate-300/80">1</th>
-                  <th class="p-1 w-11 bg-slate-300/80">2</th>
-                  <th class="p-1 w-11 bg-slate-300/80">3</th>
-                </tr>
+              <thead id="tableHead">
+                <!-- Dynamically populated or default Score List Header -->
               </thead>
               <tbody id="tableBody" class="divide-y divide-slate-200 bg-white">
                 <!-- Dynamically populated rows -->
@@ -250,7 +244,7 @@
           </div>
 
           <!-- Bottom Footer Notes Preview -->
-          <div class="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-[11px] leading-relaxed">
+          <div id="scoreListFooter" class="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-[11px] leading-relaxed">
             <p class="font-medium text-slate-700"><strong>ចំណាំ ៖</strong> តារាងសម្រង់ពិន្ទុនេះគឺសម្រាប់លោកគ្រូអ្នកគ្រូកត់ពិន្ទុចូល ដើម្បីងាយស្រួលក្នុងការបញ្ចូលពិន្ទុក្នុងតារាងសម្រង់ពិន្ទុអេឡិចត្រូនិក (E-Gradebook) ។</p>
             <p class="text-slate-500 mt-0.5">* NOTE: This list is for teachers to keep record of all kinds of scores which is served as hard copies for egrade-book input.</p>
           </div>

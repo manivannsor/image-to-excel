@@ -17,7 +17,10 @@ const processStatus = document.getElementById('processStatus');
 const btnLoadSample = document.getElementById('btnLoadSample');
 const btnExportExcel = document.getElementById('btnExportExcel');
 const btnAddRow = document.getElementById('btnAddRow');
+const btnAddCol = document.getElementById('btnAddCol');
+const selectMode = document.getElementById('selectMode');
 
+const tableHead = document.getElementById('tableHead');
 const tableBody = document.getElementById('tableBody');
 const studentCountBadge = document.getElementById('studentCountBadge');
 const genderStatsBadge = document.getElementById('genderStatsBadge');
@@ -29,6 +32,8 @@ const previewImage = document.getElementById('previewImage');
 const imageSwitcher = document.getElementById('imageSwitcher');
 
 // Metadata fields
+const scoreListMetaCard = document.getElementById('scoreListMetaCard');
+const genericMetaCard = document.getElementById('genericMetaCard');
 const metaSchoolName = document.getElementById('metaSchoolName');
 const metaTitle = document.getElementById('metaTitle');
 const metaTeacher = document.getElementById('metaTeacher');
@@ -36,6 +41,9 @@ const metaSubject = document.getElementById('metaSubject');
 const metaGrade = document.getElementById('metaGrade');
 const metaQuarter = document.getElementById('metaQuarter');
 const metaDate = document.getElementById('metaDate');
+const metaGenericTitle = document.getElementById('metaGenericTitle');
+const metaGenericNotes = document.getElementById('metaGenericNotes');
+const scoreListFooter = document.getElementById('scoreListFooter');
 
 // API Key Modal Elements
 const apiKeyModal = document.getElementById('apiKeyModal');
@@ -108,6 +116,7 @@ function setupEventListeners() {
   btnProcessAI.addEventListener('click', processWithAI);
   btnExportExcel.addEventListener('click', exportToExcel);
   btnAddRow.addEventListener('click', addNewRow);
+  if (btnAddCol) btnAddCol.addEventListener('click', addNewColumn);
 
   // Tab views
   tabTableOnly.addEventListener('click', () => {
@@ -218,8 +227,7 @@ async function loadSampleData() {
       state.currentImageIndex = 0;
       previewImage.src = state.imageUrls[0];
       renderImageSwitcher();
-      renderMetadata(result.data);
-      renderTableRows(result.data.rows);
+      renderData(result.data);
       showToast('បានផ្ទុកទិន្នន័យគំរូ 22 ជួរដោយជោគជ័យ!', 'success');
     }
   } catch (err) {
@@ -228,10 +236,9 @@ async function loadSampleData() {
   }
 }
 
-// Optimize and compress images before uploading (Drastically speeds up upload & processing!)
+// Optimize and compress images before uploading
 async function optimizeImage(file) {
   return new Promise((resolve) => {
-    // If already small (< 400KB), return as is
     if (file.size < 400 * 1024) {
       resolve(file);
       return;
@@ -240,7 +247,7 @@ async function optimizeImage(file) {
     const reader = new FileReader();
     reader.onload = (e) => {
       img.onload = () => {
-        const maxDim = 1800; // Optimal resolution for razor-sharp OCR without heavy file size
+        const maxDim = 1800;
         let width = img.width;
         let height = img.height;
         if (width > maxDim || height > maxDim) {
@@ -301,12 +308,10 @@ async function processWithAI() {
     </div>
   `;
 
-  // Start elapsed timer
   let elapsed = 0;
   let timerInterval = null;
 
   try {
-    // Compress and prepare files
     const optimizedFiles = await Promise.all(state.selectedFiles.map(f => optimizeImage(f)));
 
     const formData = new FormData();
@@ -316,6 +321,8 @@ async function processWithAI() {
     if (state.apiKey) {
       formData.append('apiKey', state.apiKey);
     }
+    const mode = selectMode ? selectMode.value : 'auto';
+    formData.append('mode', mode);
 
     timerInterval = setInterval(() => {
       elapsed++;
@@ -340,9 +347,7 @@ async function processWithAI() {
       throw new Error(result.message || result.error || 'បម្លែងមិនបានជោគជ័យ');
     }
 
-    state.tableData = result.data;
-    renderMetadata(result.data);
-    renderTableRows(result.data.rows || []);
+    renderData(result.data);
     showToast(`បម្លែងរូបភាពដោយជោគជ័យក្នុងរយៈពេល ${elapsed} វិនាទី!`, 'success');
   } catch (err) {
     console.error('Processing error:', err);
@@ -362,6 +367,32 @@ async function processWithAI() {
   }
 }
 
+// Master Render Dispatcher
+function renderData(data) {
+  if (!data) return;
+  state.tableData = data;
+  const isScoreList = data.isScoreList !== false && (data.headers === undefined || data.rows?.[0]?.hw !== undefined);
+
+  if (isScoreList) {
+    if (scoreListMetaCard) scoreListMetaCard.classList.remove('hidden');
+    if (genericMetaCard) genericMetaCard.classList.add('hidden');
+    if (scoreListFooter) scoreListFooter.classList.remove('hidden');
+    if (btnAddCol) btnAddCol.classList.add('hidden');
+    renderMetadata(data);
+    renderScoreListHeaders();
+    renderScoreListRows(data.rows || []);
+  } else {
+    if (scoreListMetaCard) scoreListMetaCard.classList.add('hidden');
+    if (genericMetaCard) genericMetaCard.classList.remove('hidden');
+    if (scoreListFooter) scoreListFooter.classList.add('hidden');
+    if (btnAddCol) btnAddCol.classList.remove('hidden');
+    if (metaGenericTitle) metaGenericTitle.value = data.title || '';
+    if (metaGenericNotes) metaGenericNotes.value = data.notes || '';
+    renderGenericHeaders(data.headers || []);
+    renderGenericRows(data.rows || []);
+  }
+}
+
 function renderMetadata(data) {
   if (!data) return;
   metaSchoolName.value = data.schoolNameKh || 'សាលាអន្តរជាតិ វេស្ទើន';
@@ -373,7 +404,44 @@ function renderMetadata(data) {
   metaDate.value = data.date || '21-Sep-26';
 }
 
-function renderTableRows(rows) {
+function renderScoreListHeaders() {
+  tableHead.innerHTML = `
+    <tr class="bg-slate-200 text-slate-800 font-bold border-b border-slate-300 text-center divide-x divide-slate-300">
+      <th rowspan="2" class="p-2 w-10">N°</th>
+      <th rowspan="2" class="p-2 min-w-[170px] text-left">Name</th>
+      <th rowspan="2" class="p-2 min-w-[160px] text-left">ឈ្មោះ</th>
+      <th class="p-1 w-12">Sex</th>
+      <th class="p-1 w-14">Group</th>
+      <th rowspan="2" class="p-1 w-14">Conduct</th>
+      <th rowspan="2" class="p-1 w-12">C.P.</th>
+      <th colspan="6" class="p-1.5 bg-slate-300">កិច្ចការផ្ទះ / Homework</th>
+      <th colspan="6" class="p-1.5 bg-slate-200">តេស្តខ្លី / Quizzes</th>
+      <th colspan="3" class="p-1.5 bg-slate-300">Monthly Test<br>តេស្តប្រចាំខែ</th>
+      <th rowspan="2" class="p-1 w-10">លុប</th>
+    </tr>
+    <tr class="bg-slate-200 text-slate-700 font-semibold border-b border-slate-300 text-center divide-x divide-slate-300">
+      <th class="p-1 text-[11px]">ភេទ</th>
+      <th class="p-1 text-[11px]">ក្រុម</th>
+      <th class="p-1 w-9 bg-slate-300/80">1</th>
+      <th class="p-1 w-9 bg-slate-300/80">2</th>
+      <th class="p-1 w-9 bg-slate-300/80">3</th>
+      <th class="p-1 w-9 bg-slate-300/80">4</th>
+      <th class="p-1 w-9 bg-slate-300/80">5</th>
+      <th class="p-1 w-9 bg-slate-300/80">6</th>
+      <th class="p-1 w-9">1</th>
+      <th class="p-1 w-9">2</th>
+      <th class="p-1 w-9">3</th>
+      <th class="p-1 w-9">4</th>
+      <th class="p-1 w-9">5</th>
+      <th class="p-1 w-9">6</th>
+      <th class="p-1 w-11 bg-slate-300/80">1</th>
+      <th class="p-1 w-11 bg-slate-300/80">2</th>
+      <th class="p-1 w-11 bg-slate-300/80">3</th>
+    </tr>
+  `;
+}
+
+function renderScoreListRows(rows) {
   tableBody.innerHTML = '';
   if (!rows || rows.length === 0) {
     tableBody.innerHTML = `<tr><td colspan="23" class="text-center py-8 text-slate-400">គ្មានទិន្នន័យ (No Data)</td></tr>`;
@@ -436,7 +504,6 @@ function renderTableRows(rows) {
       <td class="bg-slate-50/60"><input class="cell-input cell-score" data-field="mt-0" value="${mt[0] !== undefined ? mt[0] : ''}"></td>
       <td class="bg-slate-50/60"><input class="cell-input cell-score" data-field="mt-1" value="${mt[1] !== undefined ? mt[1] : ''}"></td>
       <td class="bg-slate-50/60"><input class="cell-input cell-score" data-field="mt-2" value="${mt[2] !== undefined ? mt[2] : ''}"></td>
-      <!-- Delete action -->
       <td class="text-center">
         <button class="text-slate-300 hover:text-rose-500 transition p-1" onclick="deleteRow(${index})">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -451,77 +518,198 @@ function renderTableRows(rows) {
   updateStats(rows.length, maleCount, femaleCount);
 }
 
+function renderGenericHeaders(headers) {
+  let thHtml = '';
+  headers.forEach((h, idx) => {
+    thHtml += `
+      <th class="p-1 min-w-[120px]">
+        <input class="cell-input font-bold text-center text-slate-800 bg-slate-200" data-col-idx="${idx}" value="${h}" placeholder="Header ${idx + 1}">
+      </th>
+    `;
+  });
+  thHtml += `<th class="p-1 w-10 text-center">លុប</th>`;
+
+  tableHead.innerHTML = `
+    <tr class="bg-slate-200 text-slate-800 font-bold border-b border-slate-300 divide-x divide-slate-300">
+      ${thHtml}
+    </tr>
+  `;
+}
+
+function renderGenericRows(rows) {
+  tableBody.innerHTML = '';
+  const headers = state.tableData?.headers || [];
+
+  if (!rows || rows.length === 0) {
+    tableBody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="text-center py-8 text-slate-400">គ្មានទិន្នន័យ (No Data)</td></tr>`;
+    studentCountBadge.textContent = `ជួរទិន្នន័យ: 0 ជួរ`;
+    if (genderStatsBadge) genderStatsBadge.classList.add('hidden');
+    return;
+  }
+
+  rows.forEach((row, rIdx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'divide-x divide-slate-200';
+    tr.dataset.index = rIdx;
+
+    let cellsHtml = '';
+    headers.forEach((_, cIdx) => {
+      const val = row[cIdx] !== undefined ? row[cIdx] : '';
+      const isNum = val !== '' && !isNaN(val) && typeof val !== 'boolean';
+      cellsHtml += `
+        <td>
+          <input class="cell-input ${isNum ? 'text-center font-medium' : 'text-left'}" data-cidx="${cIdx}" value="${val}">
+        </td>
+      `;
+    });
+
+    cellsHtml += `
+      <td class="text-center">
+        <button class="text-slate-300 hover:text-rose-500 transition p-1" onclick="deleteRow(${rIdx})">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+        </button>
+      </td>
+    `;
+
+    tr.innerHTML = cellsHtml;
+    tableBody.appendChild(tr);
+  });
+
+  studentCountBadge.textContent = `ជួរទិន្នន័យ: ${rows.length} ជួរ`;
+  if (genderStatsBadge) genderStatsBadge.classList.add('hidden');
+}
+
 function updateStats(total, male, female) {
   studentCountBadge.textContent = `សិស្សសរុប: ${total} នាក់`;
-  genderStatsBadge.textContent = `ស្រី: ${female} | ប្រុស: ${male}`;
+  if (genderStatsBadge) {
+    genderStatsBadge.classList.remove('hidden');
+    genderStatsBadge.textContent = `ស្រី: ${female} | ប្រុស: ${male}`;
+  }
 }
 
 function addNewRow() {
   if (!state.tableData) {
-    state.tableData = { rows: [] };
+    state.tableData = { isScoreList: true, rows: [] };
   }
-  const currentCount = state.tableData.rows.length;
-  state.tableData.rows.push({
-    no: currentCount + 1,
-    name_en: '',
-    name_kh: '',
-    sex: '',
-    group: 'III',
-    conduct: '',
-    cp: '',
-    hw: ['', '', '', '', '', ''],
-    qz: ['', '', '', '', '', ''],
-    mt: ['', '', '']
-  });
-  renderTableRows(state.tableData.rows);
+  const isScoreList = state.tableData.isScoreList !== false && state.tableData.headers === undefined;
+
+  if (isScoreList) {
+    const currentCount = state.tableData.rows.length;
+    state.tableData.rows.push({
+      no: currentCount + 1,
+      name_en: '',
+      name_kh: '',
+      sex: '',
+      group: 'III',
+      conduct: '',
+      cp: '',
+      hw: ['', '', '', '', '', ''],
+      qz: ['', '', '', '', '', ''],
+      mt: ['', '', '']
+    });
+    renderScoreListRows(state.tableData.rows);
+  } else {
+    const colCount = (state.tableData.headers || []).length;
+    const newRow = new Array(colCount).fill('');
+    if (!state.tableData.rows) state.tableData.rows = [];
+    state.tableData.rows.push(newRow);
+    renderGenericRows(state.tableData.rows);
+  }
+}
+
+function addNewColumn() {
+  if (!state.tableData) state.tableData = { isScoreList: false, headers: [], rows: [] };
+  if (!state.tableData.headers) state.tableData.headers = [];
+  const colNum = state.tableData.headers.length + 1;
+  state.tableData.headers.push(`Column ${colNum}`);
+
+  if (state.tableData.rows) {
+    state.tableData.rows.forEach(r => r.push(''));
+  }
+  renderGenericHeaders(state.tableData.headers);
+  renderGenericRows(state.tableData.rows || []);
 }
 
 window.deleteRow = function(index) {
   if (!state.tableData || !state.tableData.rows) return;
   state.tableData.rows.splice(index, 1);
-  // Re-number
-  state.tableData.rows.forEach((r, i) => r.no = i + 1);
-  renderTableRows(state.tableData.rows);
+  const isScoreList = state.tableData.isScoreList !== false && state.tableData.headers === undefined;
+  if (isScoreList) {
+    state.tableData.rows.forEach((r, i) => r.no = i + 1);
+    renderScoreListRows(state.tableData.rows);
+  } else {
+    renderGenericRows(state.tableData.rows);
+  }
 };
 
 function collectTableDataFromDOM() {
-  const rows = [];
-  const trList = tableBody.querySelectorAll('tr');
-  trList.forEach(tr => {
-    const getVal = field => {
-      const input = tr.querySelector(`input[data-field="${field}"]`);
-      return input ? input.value.trim() : '';
+  const isScoreList = state.tableData?.isScoreList !== false && state.tableData?.headers === undefined;
+
+  if (isScoreList) {
+    const rows = [];
+    const trList = tableBody.querySelectorAll('tr');
+    trList.forEach(tr => {
+      const getVal = field => {
+        const input = tr.querySelector(`input[data-field="${field}"]`);
+        return input ? input.value.trim() : '';
+      };
+
+      const rowObj = {
+        no: getVal('no'),
+        name_en: getVal('name_en'),
+        name_kh: getVal('name_kh'),
+        sex: getVal('sex'),
+        group: getVal('group'),
+        conduct: getVal('conduct'),
+        cp: getVal('cp'),
+        hw: [getVal('hw-0'), getVal('hw-1'), getVal('hw-2'), getVal('hw-3'), getVal('hw-4'), getVal('hw-5')],
+        qz: [getVal('qz-0'), getVal('qz-1'), getVal('qz-2'), getVal('qz-3'), getVal('qz-4'), getVal('qz-5')],
+        mt: [getVal('mt-0'), getVal('mt-1'), getVal('mt-2')]
+      };
+
+      if (rowObj.name_en || rowObj.name_kh || rowObj.no) {
+        rows.push(rowObj);
+      }
+    });
+
+    return {
+      isScoreList: true,
+      schoolNameKh: metaSchoolName.value,
+      title: metaTitle.value,
+      teacherName: metaTeacher.value,
+      subject: metaSubject.value,
+      grade: metaGrade.value,
+      quarter: metaQuarter.value,
+      date: metaDate.value,
+      rows: rows
     };
+  } else {
+    const headers = [];
+    tableHead.querySelectorAll('input[data-col-idx]').forEach(input => {
+      headers.push(input.value.trim() || 'Column');
+    });
 
-    const rowObj = {
-      no: getVal('no'),
-      name_en: getVal('name_en'),
-      name_kh: getVal('name_kh'),
-      sex: getVal('sex'),
-      group: getVal('group'),
-      conduct: getVal('conduct'),
-      cp: getVal('cp'),
-      hw: [getVal('hw-0'), getVal('hw-1'), getVal('hw-2'), getVal('hw-3'), getVal('hw-4'), getVal('hw-5')],
-      qz: [getVal('qz-0'), getVal('qz-1'), getVal('qz-2'), getVal('qz-3'), getVal('qz-4'), getVal('qz-5')],
-      mt: [getVal('mt-0'), getVal('mt-1'), getVal('mt-2')]
+    const rows = [];
+    tableBody.querySelectorAll('tr').forEach(tr => {
+      const row = [];
+      tr.querySelectorAll('input[data-cidx]').forEach(input => {
+        row.push(input.value.trim());
+      });
+      if (row.some(val => val !== '')) {
+        rows.push(row);
+      }
+    });
+
+    return {
+      isScoreList: false,
+      title: metaGenericTitle ? metaGenericTitle.value : 'Table Data',
+      notes: metaGenericNotes ? metaGenericNotes.value : '',
+      headers: headers,
+      rows: rows
     };
-
-    if (rowObj.name_en || rowObj.name_kh || rowObj.no) {
-      rows.push(rowObj);
-    }
-  });
-
-  return {
-    isScoreList: true,
-    schoolNameKh: metaSchoolName.value,
-    title: metaTitle.value,
-    teacherName: metaTeacher.value,
-    subject: metaSubject.value,
-    grade: metaGrade.value,
-    quarter: metaQuarter.value,
-    date: metaDate.value,
-    rows: rows
-  };
+  }
 }
 
 async function exportToExcel() {
@@ -535,7 +723,13 @@ async function exportToExcel() {
   btnExportExcel.classList.add('opacity-75');
 
   try {
-    const filename = `Score_List_${currentData.subject || 'Subject'}_${currentData.grade || '1A'}`;
+    let filename = 'Table_Export';
+    if (currentData.isScoreList) {
+      filename = `Score_List_${currentData.subject || 'Subject'}_${currentData.grade || '1A'}`;
+    } else if (currentData.title) {
+      filename = currentData.title.replace(/\s+/g, '_');
+    }
+
     const response = await fetch('/api/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -588,4 +782,3 @@ function showToast(message, type = 'info') {
     setTimeout(() => toast.remove(), 300);
   }, 3500);
 }
-
