@@ -352,6 +352,9 @@ async function processWithAI() {
   } catch (err) {
     console.error('Processing error:', err);
     let errorMsg = err.message || 'បម្លែងមិនបានជោគជ័យ';
+    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError') || errorMsg.includes('Network request failed')) {
+      errorMsg = 'មិនអាចភ្ជាប់ទៅកាន់ Server បានទេ (Server អាចត្រូវបាន Suspended ឬកំពុង Restart នៅលើ Render)';
+    }
     try {
       const parsed = JSON.parse(errorMsg);
       if (parsed.error && parsed.error.message) {
