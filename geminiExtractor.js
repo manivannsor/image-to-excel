@@ -93,8 +93,13 @@ CRITICAL OCR ACCURACY RULES:
     });
   }
 
-  // Models to attempt in order of preference
-  const candidateModels = ['gemini-3.8-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+  // Models to attempt in order of speed and availability
+  const candidateModels = [
+    'gemini-2.0-flash',
+    'gemini-1.5-flash',
+    'gemini-3.8-flash',
+    'gemini-1.5-pro'
+  ];
   let lastError = null;
 
   for (const modelName of candidateModels) {
@@ -112,15 +117,13 @@ CRITICAL OCR ACCURACY RULES:
       const text = response.text.trim();
       const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const parsed = JSON.parse(cleaned);
+      console.log(`Successfully extracted table data using ${modelName}!`);
       return parsed;
     } catch (err) {
-      console.warn(`Model ${modelName} failed:`, err.message || err);
+      console.warn(`Model ${modelName} failed (${err.status || err.message}). Trying fallback model...`);
       lastError = err;
-      // If error indicates 404 or model unavailable, try next candidate
-      if (err.status === 404 || (err.message && (err.message.includes('404') || err.message.includes('not found') || err.message.includes('no longer available')))) {
-        continue;
-      }
-      throw err;
+      // Continue to the next candidate model automatically on any failure
+      continue;
     }
   }
 

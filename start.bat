@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 > nul
 title Image to Excel Converter
 cd /d "%~dp0"
 echo =======================================================
