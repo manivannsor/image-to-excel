@@ -99,6 +99,11 @@ function isAuthError(err) {
   return false;
 }
 
+function isLocationError(err) {
+  const msg = (err?.message || '').toLowerCase();
+  return msg.includes('user location is not supported');
+}
+
 function isTransientError(err) {
   const status = err?.status || err?.code;
   const msg = (err?.message || '').toLowerCase();
@@ -286,6 +291,11 @@ CRITICAL OCR ACCURACY RULES:
         } catch (err) {
           if (isAuthError(err)) {
             throw new Error(`API Key Error: ${extractReadableErrorMessage(err)}`);
+          }
+          if (isLocationError(err)) {
+            throw new Error(
+              'ទីតាំង Server (Render Region) មិនត្រូវបានគាំទ្រដោយ Google Gemini API ទេ ("User location is not supported")។ សូមបង្កើត Render Service ថ្មីនៅ Region: Oregon (US West) ឬប្រើប្រាស់លើកុំព្យូទ័រផ្ទាល់ (start.bat)។'
+            );
           }
 
           const shortMsg = extractReadableErrorMessage(err);

@@ -3,7 +3,7 @@ services:
     name: image-to-excel
     runtime: node
     plan: free
-    region: singapore # Closest region to Cambodia for fast loading
+    region: oregon # US West (Supported by Google Gemini API)
     buildCommand: npm install
     startCommand: npm start
     envVars:
