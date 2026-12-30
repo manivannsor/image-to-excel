@@ -15,6 +15,7 @@ const fileListContainer = document.getElementById('fileListContainer');
 const btnProcessAI = document.getElementById('btnProcessAI');
 const processStatus = document.getElementById('processStatus');
 const btnLoadSample = document.getElementById('btnLoadSample');
+const btnReset = document.getElementById('btnReset');
 const btnExportExcel = document.getElementById('btnExportExcel');
 const btnAddRow = document.getElementById('btnAddRow');
 const btnAddCol = document.getElementById('btnAddCol');
@@ -59,7 +60,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   await checkServerConfig();
   updateApiKeyStatusUI();
   setupEventListeners();
-  loadSampleData(); // Load pre-extracted data so user sees working result instantly!
+  // Do not load sample data on initial open; start fresh as requested!
+  resetData(false); 
 });
 
 async function checkServerConfig() {
@@ -113,6 +115,7 @@ function setupEventListeners() {
 
   // Action buttons
   btnLoadSample.addEventListener('click', loadSampleData);
+  if (btnReset) btnReset.addEventListener('click', () => resetData(true));
   btnProcessAI.addEventListener('click', processWithAI);
   btnExportExcel.addEventListener('click', exportToExcel);
   btnAddRow.addEventListener('click', addNewRow);
@@ -233,6 +236,36 @@ async function loadSampleData() {
   } catch (err) {
     console.error('Error loading sample:', err);
     showToast('មិនអាចផ្ទុកទិន្នន័យគំរូបានទេ', 'error');
+  }
+}
+
+function resetData(showNotification = true) {
+  state.selectedFiles = [];
+  state.imageUrls = [];
+  state.currentImageIndex = 0;
+  state.tableData = null;
+
+  if (fileInput) fileInput.value = '';
+  if (fileListContainer) fileListContainer.innerHTML = '';
+  if (imageSwitcher) imageSwitcher.innerHTML = '';
+  if (previewImage) previewImage.src = '/samples/page1_sample.jpg'; // or empty / placeholder
+
+  // Reset to default empty Score List structure
+  const emptyData = {
+    isScoreList: true,
+    schoolNameKh: 'សាលាអន្តរជាតិ វេស្ទើន',
+    title: 'តារាងសម្រង់ពិន្ទុ / Score List',
+    teacherName: '',
+    subject: '',
+    grade: '',
+    quarter: '',
+    date: '',
+    rows: []
+  };
+
+  renderData(emptyData);
+  if (showNotification) {
+    showToast('បានសម្អាតទិន្នន័យចាស់រួចរាល់ (Reset)!', 'success');
   }
 }
 
